@@ -58,3 +58,40 @@ func TestUploadAssets_EachBucketGoesUpWithTheSessionTokenAndTheLastTokenWins(t *
 		}
 	}
 }
+
+// A photo published without an extension (img/<id>) is served as the image it is, read from its first bytes; a
+// file with an extension keeps the type of its extension.
+func TestFileContentType_ReadsTheTypeOfAFileWithoutExtension(t *testing.T) {
+	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0}
+	cases := []struct {
+		file cloudflareapi.File
+		want string
+	}{
+		{cloudflareapi.File{Path: "img/1798095698743070013", Content: jpeg}, "image/jpeg"},
+		{cloudflareapi.File{Path: "style.css", Content: []byte("body{}")}, "text/css"},
+		{cloudflareapi.File{Path: "icon-512.png", Content: jpeg}, "image/png"},
+	}
+	for _, c := range cases {
+		if got := c.file.ContentType(); got != c.want {
+			t.Errorf("%s: ContentType() = %q, want %q", c.file.Path, got, c.want)
+		}
+	}
+}
+
+// Cloudflare keeps the type a hash was first uploaded with, so a photo without an extension is identified by the type
+// read from its bytes: once served as a download, it goes up again as the image it is.
+func TestUploadAssets_AFileWithoutExtensionIsIdentifiedByItsType(t *testing.T) {
+	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0}
+	fake := &fakeCloudflare{askNone: true}
+	srv := fake.server(t)
+	defer srv.Close()
+
+	photo := cloudflareapi.File{Path: "img/1798095698743070013", Content: jpeg}
+	if _, err := cloudflareapi.New(apiToken).WithBaseURL(srv.URL).UploadAssets(accountID, workerName, []cloudflareapi.File{photo}); err != nil {
+		t.Fatalf("UploadAssets: %v", err)
+	}
+	got := fake.manifest["/img/1798095698743070013"]["hash"]
+	if want := cloudflareapi.AssetHash(jpeg, "image/jpeg"); got != want {
+		t.Fatalf("manifest hash %v, want %q (content plus its detected type)", got, want)
+	}
+}

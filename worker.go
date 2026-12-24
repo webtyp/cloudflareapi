@@ -41,7 +41,7 @@ type Assets struct {
 	CompletionToken  string   // what UploadAssets returned
 	HTMLHandling     string   // e.g. HTMLAutoTrailingSlash
 	NotFoundHandling string   // e.g. NotFoundNone, NotFoundSinglePage, NotFound404Page
-	RunWorkerFirst   []string // paths the Worker's code answers before the files; empty for a static site
+	RunWorkerFirst   []string // paths the Worker's code answers before the files; none (sent as false) for a static site
 	Headers          string   // a _headers file, empty for Cloudflare's defaults
 }
 
@@ -96,9 +96,11 @@ func (c *Client) UploadWorker(accountID, name string, w Worker) error {
 		metadata["main_module"] = w.MainModule
 	}
 	if w.Assets != nil {
-		runWorkerFirst := w.Assets.RunWorkerFirst
-		if runWorkerFirst == nil {
-			runWorkerFirst = []string{}
+		// Cloudflare takes false or at least one path: an empty list is rejected (code 100335). false, sent always,
+		// also clears paths a previous version had.
+		var runWorkerFirst any = false
+		if len(w.Assets.RunWorkerFirst) > 0 {
+			runWorkerFirst = w.Assets.RunWorkerFirst
 		}
 		config := map[string]any{
 			"html_handling":      w.Assets.HTMLHandling,

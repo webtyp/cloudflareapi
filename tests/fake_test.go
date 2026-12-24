@@ -23,7 +23,7 @@ const (
 	settingsPath    = "/accounts/acc-1/workers/scripts/clinic-site/settings"
 	sessionPath     = "/accounts/acc-1/workers/scripts/clinic-site/assets-upload-session"
 	scriptPath      = "/accounts/acc-1/workers/scripts/clinic-site"
-	uploadPath      = "/workers/assets/upload"
+	uploadPath      = "/accounts/acc-1/workers/assets/upload"
 	domainsPath     = "/accounts/acc-1/workers/domains"
 	zonesPath       = "/zones"
 	headerAuthorize = "Authorization"

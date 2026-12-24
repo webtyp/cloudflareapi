@@ -13,3 +13,5 @@
 | [TestAssetHash_IsTheTruncatedSHA256OfBase64AndExtension](../tests/assets_test.go) | Hash = first 32 hex of sha256(base64(content) + extension) |
 | [TestUploadAssets_EachBucketGoesUpWithTheSessionTokenAndTheLastTokenWins](../tests/assets_test.go) | 2 buckets → 2 uploads with the session token; the last answer's token is the completion token |
 | [TestCloudflareTunnelWAFAndR2API](../tests/tunnel_test.go) | EnsureTunnel creates and fetches the token, then ingress, DNS CNAME, custom WAF rules and a missing R2 bucket are created |
+| [TestFileContentType_ReadsTheTypeOfAFileWithoutExtension](../tests/assets_test.go) | `img/<id>` with JPEG bytes → `image/jpeg`; `style.css` → `text/css`; an extension wins over the bytes |
+| [TestUploadAssets_AFileWithoutExtensionIsIdentifiedByItsType](../tests/assets_test.go) | `img/<id>` hashes with its detected type (`image/jpeg`), so a photo once stored as a download goes up again as an image |

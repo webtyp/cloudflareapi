@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"mime/multipart"
+	"net/http"
 	"net/textproto"
 	"path"
 	"strings"
@@ -22,7 +23,7 @@ type File struct {
 
 const (
 	assetHashLength   = 32 // the API accepts 2 to 32 hex characters, never a full SHA-256
-	uploadPathPattern = "/workers/assets/upload?base64=true"
+	uploadPathPattern = "/accounts/%s/workers/assets/upload?base64=true"
 	sessionPattern    = "/accounts/%s/workers/scripts/%s/assets-upload-session"
 )
 
@@ -52,8 +53,13 @@ func sitePath(p string) string {
 	return "/" + strings.TrimPrefix(p, "/")
 }
 
-func extensionOf(p string) string {
-	return strings.TrimPrefix(path.Ext(p), ".")
+// hashSuffix is what AssetHash appends to f's content: its extension, or, for a file without one, the media type read
+// from its bytes. The API keeps the type a hash was first uploaded with, so a type that changes must change the hash.
+func (f File) hashSuffix() string {
+	if extension := strings.TrimPrefix(path.Ext(f.Path), "."); extension != "" {
+		return extension
+	}
+	return f.ContentType()
 }
 
 // UploadAssets sends the files a Worker will serve and returns the completion token that UploadWorker attaches to it
@@ -70,7 +76,7 @@ func (c *Client) UploadAssets(accountID, workerName string, files []File) (strin
 		if _, dup := manifest[p]; dup {
 			return "", fmt.Errorf("%w: %s", ErrDuplicatePath, p)
 		}
-		hash := AssetHash(f.Content, extensionOf(p))
+		hash := AssetHash(f.Content, f.hashSuffix())
 		manifest[p] = assetEntry{Hash: hash, Size: len(f.Content)}
 		byHash[hash] = f
 	}
@@ -98,7 +104,7 @@ func (c *Client) UploadAssets(accountID, workerName string, files []File) (strin
 		if len(bucket) == 0 {
 			continue
 		}
-		token, err := uploader.uploadBucket(bucket, byHash)
+		token, err := uploader.uploadBucket(accountID, bucket, byHash)
 		if err != nil {
 			return "", err
 		}
@@ -112,7 +118,7 @@ func (c *Client) UploadAssets(accountID, workerName string, files []File) (strin
 	return completion, nil
 }
 
-func (c *Client) uploadBucket(bucket []string, byHash map[string]File) (string, error) {
+func (c *Client) uploadBucket(accountID string, bucket []string, byHash map[string]File) (string, error) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	for _, hash := range bucket {
@@ -122,7 +128,7 @@ func (c *Client) uploadBucket(bucket []string, byHash map[string]File) (string, 
 		}
 		h := make(textproto.MIMEHeader)
 		h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"`, hash))
-		h.Set(headerContentType, ContentTypeOf(f.Path))
+		h.Set(headerContentType, f.ContentType())
 		part, err := mw.CreatePart(h)
 		if err != nil {
 			return "", err
@@ -134,7 +140,7 @@ func (c *Client) uploadBucket(bucket []string, byHash map[string]File) (string, 
 	if err := mw.Close(); err != nil {
 		return "", err
 	}
-	answer, err := c.PostMultipart(uploadPathPattern, &buf, mw.FormDataContentType())
+	answer, err := c.PostMultipart(fmt.Sprintf(uploadPathPattern, accountID), &buf, mw.FormDataContentType())
 	if err != nil {
 		return "", fmt.Errorf("asset upload: %w", err)
 	}
@@ -149,9 +155,12 @@ func (c *Client) uploadBucket(bucket []string, byHash map[string]File) (string, 
 	return result.JWT, nil
 }
 
-// ContentTypeOf is the media type a file is uploaded with, by its extension; unknown extensions are binary.
-func ContentTypeOf(name string) string {
-	switch strings.ToLower(path.Ext(name)) {
+// ContentType is the media type f is uploaded and served with: by its extension, or, for a file without one (a
+// photo published at img/<id>), read from its first bytes, so the browser gets image/jpeg and not a download.
+func (f File) ContentType() string {
+	switch strings.ToLower(path.Ext(f.Path)) {
+	case "":
+		return http.DetectContentType(f.Content)
 	case ".html":
 		return "text/html"
 	case ".css":

@@ -51,6 +51,10 @@ func TestDeployStaticSite_UploadsOnlyMissingFilesAndServesThemWithoutCode(t *tes
 	if assets["jwt"] != completionJWT {
 		t.Fatalf("assets jwt = %v, want the completion token", assets["jwt"])
 	}
+	// No path runs the Worker first: Cloudflare takes false and rejects an empty list (code 100335).
+	if config, _ := assets["config"].(map[string]any); config["run_worker_first"] != false {
+		t.Fatalf("run_worker_first = %v, want false", config["run_worker_first"])
+	}
 	bindings, _ := fake.metadata["bindings"].([]any)
 	if len(bindings) != 1 {
 		t.Fatalf("bindings = %v", bindings)
