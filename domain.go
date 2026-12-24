@@ -1,0 +1,106 @@
+package cloudflareapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+const (
+	zonesByNamePattern     = "/zones?name=%s&account.id=%s"
+	workerDomainsPattern   = "/accounts/%s/workers/domains"
+	workerSubdomainPattern = "/accounts/%s/workers/scripts/%s/subdomain"
+	accountSubdomainPath   = "/accounts/%s/workers/subdomain"
+	productionEnvironment  = "production"
+	workersDevHost         = "workers.dev"
+)
+
+var (
+	// ErrNoZone is returned when no zone of the account holds the hostname.
+	ErrNoZone = errors.New("cloudflareapi: no zone in the account holds the hostname")
+	// ErrNoWorkersDevSubdomain is returned when the account has not chosen its workers.dev subdomain yet.
+	ErrNoWorkersDevSubdomain = errors.New("cloudflareapi: the account has no workers.dev subdomain")
+)
+
+// ZoneOf returns the id of the account's zone that holds hostname: the longest zone name hostname ends with, so
+// multi-label public suffixes ("example.co.uk") need no suffix list. ErrNoZone when none holds it.
+func (c *Client) ZoneOf(accountID, hostname string) (string, error) {
+	labels := strings.Split(strings.TrimSuffix(hostname, "."), ".")
+	for i := 0; i+1 < len(labels); i++ {
+		candidate := strings.Join(labels[i:], ".")
+		answer, err := c.Get(fmt.Sprintf(zonesByNamePattern, url.QueryEscape(candidate), url.QueryEscape(accountID)))
+		if err != nil {
+			return "", err
+		}
+		var zones []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(answer, &zones); err != nil {
+			return "", fmt.Errorf("zones answer: %w", err)
+		}
+		for _, z := range zones {
+			if z.Name == candidate {
+				return z.ID, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("%w: %s", ErrNoZone, hostname)
+}
+
+// AttachDomain serves the Worker workerName on hostname (a Workers custom domain: Cloudflare creates its DNS record
+// and certificate) and returns the id of the zone that holds it.
+func (c *Client) AttachDomain(accountID, workerName, hostname string) (string, error) {
+	zoneID, err := c.ZoneOf(accountID, hostname)
+	if err != nil {
+		return "", err
+	}
+	body, err := json.Marshal(map[string]string{
+		"environment": productionEnvironment,
+		"hostname":    hostname,
+		"service":     workerName,
+		"zone_id":     zoneID,
+	})
+	if err != nil {
+		return "", err
+	}
+	if _, err := c.Put(fmt.Sprintf(workerDomainsPattern, accountID), body); err != nil {
+		return "", err
+	}
+	return zoneID, nil
+}
+
+// WorkersDevSubdomain returns the account's workers.dev subdomain (the "name" in name.workers.dev).
+func (c *Client) WorkersDevSubdomain(accountID string) (string, error) {
+	answer, err := c.Get(fmt.Sprintf(accountSubdomainPath, accountID))
+	if err != nil {
+		if IsNotFound(err) {
+			return "", ErrNoWorkersDevSubdomain
+		}
+		return "", err
+	}
+	var result struct {
+		Subdomain string `json:"subdomain"`
+	}
+	if err := json.Unmarshal(answer, &result); err != nil {
+		return "", fmt.Errorf("workers.dev subdomain answer: %w", err)
+	}
+	if result.Subdomain == "" {
+		return "", ErrNoWorkersDevSubdomain
+	}
+	return result.Subdomain, nil
+}
+
+// ServeOnWorkersDev turns on the Worker's workers.dev address and returns it (https://worker.account.workers.dev).
+func (c *Client) ServeOnWorkersDev(accountID, workerName string) (string, error) {
+	subdomain, err := c.WorkersDevSubdomain(accountID)
+	if err != nil {
+		return "", err
+	}
+	if _, err := c.Post(fmt.Sprintf(workerSubdomainPattern, accountID, workerName), []byte(`{"enabled":true}`)); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("https://%s.%s.%s", workerName, subdomain, workersDevHost), nil
+}

@@ -1,0 +1,15 @@
+# Tests
+
+| Test | Rule |
+|---|---|
+| [TestDeployStaticSite_UploadsOnlyMissingFilesAndServesThemWithoutCode](../tests/static_site_test.go) | 2 files, the API lacks only the stylesheet → only it travels (with the session token); the Worker carries no code, the completion token, the text binding, and both domains on the zone; answers at https:// + the first domain |
+| [TestDeployStaticSite_WithoutDomainsAnswersOnWorkersDev](../tests/static_site_test.go) | No domains → the Worker is served on workers.dev and the address is https://<worker>.<account subdomain>.workers.dev |
+| [TestUploadAssets_NothingMissingSkipsTheUpload](../tests/static_site_test.go) | Session asks for no hash → no upload; its token is the completion token |
+| [TestUploadAssets_RefusesAnEmptyOrAmbiguousSite](../tests/static_site_test.go) | No files → ErrNoFiles; `index.html` and `/index.html` → ErrDuplicatePath |
+| [TestReadTextBinding_AbsentWorkerIsNotAnError](../tests/static_site_test.go) | Worker missing (404) → not found, no error; deployed Worker → its value |
+| [TestAPIError_KeepsStatusAndCodes](../tests/static_site_test.go) | 404 envelope with code 10007 → APIError{Status 404, Code 10007}, IsNotFound |
+| [TestZoneOf_FindsTheZoneThatHoldsASubdomain](../tests/static_site_test.go) | `www.example.com` → zone `example.com`; `other.org` → ErrNoZone |
+| [TestDeployStaticSite_NeedsAWorkerName](../tests/static_site_test.go) | No Worker name → ErrNoWorkerName |
+| [TestAssetHash_IsTheTruncatedSHA256OfBase64AndExtension](../tests/assets_test.go) | Hash = first 32 hex of sha256(base64(content) + extension) |
+| [TestUploadAssets_EachBucketGoesUpWithTheSessionTokenAndTheLastTokenWins](../tests/assets_test.go) | 2 buckets → 2 uploads with the session token; the last answer's token is the completion token |
+| [TestCloudflareTunnelWAFAndR2API](../tests/tunnel_test.go) | EnsureTunnel creates and fetches the token, then ingress, DNS CNAME, custom WAF rules and a missing R2 bucket are created |
