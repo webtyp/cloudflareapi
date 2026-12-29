@@ -41,7 +41,8 @@ type fakeCloudflare struct {
 	uploadTokens  []string
 	metadata      map[string]any
 	scriptParts   []string
-	domains       []map[string]string
+	redirectCode  string // the module of the Worker that redirects the other hostnames
+	domains       []map[string]any
 	settings      string // JSON of the settings result; "" = 404
 	tokens        []string
 	zoneHTTPS     string   // always_use_https of the zone; "" = Cloudflare's default, "off"
@@ -116,6 +117,13 @@ func (f *fakeCloudflare) server(t *testing.T) *httptest.Server {
 				f.scriptParts = append(f.scriptParts, p.name)
 			}
 			ok(w, `{}`)
+		case r.Method == http.MethodPut && r.URL.Path == scriptPath+"-redirect":
+			for _, p := range parts(t, r) {
+				if p.name != "metadata" {
+					f.redirectCode = string(p.body)
+				}
+			}
+			ok(w, `{}`)
 		case r.Method == http.MethodGet && r.URL.Path == zonesPath:
 			if r.URL.Query().Get("name") == zoneName {
 				ok(w, `[{"id":"`+zoneID+`","name":"`+zoneName+`"}]`)
@@ -123,7 +131,7 @@ func (f *fakeCloudflare) server(t *testing.T) *httptest.Server {
 			}
 			ok(w, `[]`)
 		case r.Method == http.MethodPut && r.URL.Path == domainsPath:
-			var d map[string]string
+			var d map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&d)
 			f.domains = append(f.domains, d)
 			f.order = append(f.order, r.URL.Path)

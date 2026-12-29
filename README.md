@@ -15,7 +15,8 @@ err := client.DeployStaticSite(cloudflareapi.StaticSite{
 	AccountID:  accountID,
 	WorkerName: "clinic-site",
 	Files:      []cloudflareapi.File{{Path: "index.html", Content: page}, {Path: "style.css", Content: css}},
-	Domains:    []string{"example.com", "www.example.com"},
+	Domains:    []string{"example.com"},
+	RedirectedDomains: []string{"www.example.com"}, // answers 301 to the same page of example.com
 	Message:    "new opening hours",
 })
 ```

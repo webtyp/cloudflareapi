@@ -12,11 +12,14 @@ var ErrNoWorkerName = errors.New("cloudflareapi: the static site names no Worker
 // StaticSite is a site made only of files, served by a Worker without code.
 type StaticSite struct {
 	AccountID  string
-	WorkerName string    // the Worker that serves the files, created on the first deploy
-	Files      []File    // every file of the site: the deploy replaces the previous set
-	Domains    []string  // hostnames that serve the site, e.g. "example.com", "www.example.com"; none serves it on workers.dev
-	Bindings   []Binding // plain values the deploy leaves on the Worker, e.g. TextBinding("SITE_OWNER", "office")
-	Message    string    // why this version exists, kept in the Worker's version history
+	WorkerName string   // the Worker that serves the files, created on the first deploy
+	Files      []File   // every file of the site: the deploy replaces the previous set
+	Domains    []string // hostnames that serve the site, e.g. "example.com", "www.example.com"; none serves it on workers.dev
+	// RedirectedDomains only send their visitors to the same page of Domains[0], e.g. "www.example.com": one address
+	// for the site, so search engines do not see it twice. Needs Domains.
+	RedirectedDomains []string
+	Bindings          []Binding // plain values the deploy leaves on the Worker, e.g. TextBinding("SITE_OWNER", "office")
+	Message           string    // why this version exists, kept in the Worker's version history
 }
 
 // DeployStaticSite uploads the site's files (only those the account lacks travel), deploys them on the Worker and
@@ -51,6 +54,9 @@ func (c *Client) DeployStaticSite(site StaticSite) (string, error) {
 		if _, err := c.AttachDomain(site.AccountID, site.WorkerName, hostname); err != nil {
 			return "", err
 		}
+	}
+	if err := c.redirectDomains(site); err != nil {
+		return "", err
 	}
 	return httpsPrefix + site.Domains[0], nil
 }

@@ -72,6 +72,38 @@ func TestDeployStaticSite_UploadsOnlyMissingFilesAndServesThemWithoutCode(t *tes
 	}
 }
 
+// www served the same page as the bare domain: search engines saw the site twice.
+func TestDeployStaticSite_OtherHostnamesOnlyRedirectToTheSite(t *testing.T) {
+	fake := &fakeCloudflare{askNone: true}
+	client := cloudflareapi.New(apiToken).WithBaseURL(fake.server(t).URL)
+
+	address, err := client.DeployStaticSite(cloudflareapi.StaticSite{
+		AccountID: accountID, WorkerName: workerName, Files: siteFiles(),
+		Domains: []string{"example.com"}, RedirectedDomains: []string{"www.example.com"},
+	})
+	if err != nil || address != "https://example.com" {
+		t.Fatalf("DeployStaticSite = %q, %v", address, err)
+	}
+	if len(fake.domains) != 2 {
+		t.Fatalf("domains = %v, want the site and its redirect", fake.domains)
+	}
+	site, www := fake.domains[0], fake.domains[1]
+	if site["service"] != workerName || site["override_existing_origin"] != nil {
+		t.Fatalf("site domain = %v: it must never take a hostname from another Worker", site)
+	}
+	if www["hostname"] != "www.example.com" || www["service"] != workerName+"-redirect" || www["override_existing_origin"] != true {
+		t.Fatalf("www = %v, want it moved to the redirect Worker", www)
+	}
+	for _, want := range []string{`url.host = "example.com"`, "301"} {
+		if !strings.Contains(fake.redirectCode, want) {
+			t.Errorf("redirect code lacks %q:\n%s", want, fake.redirectCode)
+		}
+	}
+	if _, hasCode := fake.metadata["main_module"]; hasCode {
+		t.Fatal("the site's own Worker must stay without code")
+	}
+}
+
 func TestUploadAssets_NothingMissingSkipsTheUpload(t *testing.T) {
 	fake := &fakeCloudflare{askNone: true}
 	client := cloudflareapi.New(apiToken).WithBaseURL(fake.server(t).URL)

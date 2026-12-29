@@ -3,6 +3,7 @@
 | Test | Rule |
 |---|---|
 | [TestDeployStaticSite_UploadsOnlyMissingFilesAndServesThemWithoutCode](../tests/static_site_test.go) | 2 files, the API lacks only the stylesheet → only it travels (with the session token); the Worker carries no code, the completion token, the text binding, and both domains on the zone; answers at https:// + the first domain |
+| [TestDeployStaticSite_OtherHostnamesOnlyRedirectToTheSite](../tests/static_site_test.go) | `RedirectedDomains: www.example.com` → a second Worker answers 301 to the same page of `example.com` and takes the hostname from the site's Worker; the site's own Worker keeps no code and never takes a hostname |
 | [TestDeployStaticSite_WithoutDomainsAnswersOnWorkersDev](../tests/static_site_test.go) | No domains → the Worker is served on workers.dev and the address is https://<worker>.<account subdomain>.workers.dev |
 | [TestUploadAssets_NothingMissingSkipsTheUpload](../tests/static_site_test.go) | Session asks for no hash → no upload; its token is the completion token |
 | [TestUploadAssets_RefusesAnEmptyOrAmbiguousSite](../tests/static_site_test.go) | No files → ErrNoFiles; `index.html` and `/index.html` → ErrDuplicatePath |

@@ -26,6 +26,15 @@ var (
 	ErrNoWorkersDevSubdomain = errors.New("cloudflareapi: the account has no workers.dev subdomain")
 )
 
+// workerDomain is the body that serves a hostname with a Worker.
+type workerDomain struct {
+	Environment            string `json:"environment"`
+	Hostname               string `json:"hostname"`
+	Service                string `json:"service"`
+	ZoneID                 string `json:"zone_id"`
+	OverrideExistingOrigin bool   `json:"override_existing_origin,omitempty"`
+}
+
 // ZoneOf returns the id of the account's zone that holds hostname: the longest zone name hostname ends with, so
 // multi-label public suffixes ("example.co.uk") need no suffix list. ErrNoZone when none holds it.
 func (c *Client) ZoneOf(accountID, hostname string) (string, error) {
@@ -56,6 +65,12 @@ func (c *Client) ZoneOf(accountID, hostname string) (string, error) {
 // and certificate) and returns the id of the zone that holds it. The zone is limited to HTTPS with TLS 1.2 or newer
 // first; when that cannot be done the hostname is not served and the error is ErrHTTPSNotEnforced.
 func (c *Client) AttachDomain(accountID, workerName, hostname string) (string, error) {
+	return c.attachDomain(accountID, workerName, hostname, false)
+}
+
+// attachDomain is AttachDomain; takeFromOtherWorker also moves a hostname another Worker serves (without it Cloudflare
+// answers 409, code 100116).
+func (c *Client) attachDomain(accountID, workerName, hostname string, takeFromOtherWorker bool) (string, error) {
 	zoneID, err := c.ZoneOf(accountID, hostname)
 	if err != nil {
 		return "", err
@@ -63,11 +78,12 @@ func (c *Client) AttachDomain(accountID, workerName, hostname string) (string, e
 	if err := c.serveOnlyOverHTTPS(zoneID); err != nil {
 		return "", err
 	}
-	body, err := json.Marshal(map[string]string{
-		"environment": productionEnvironment,
-		"hostname":    hostname,
-		"service":     workerName,
-		"zone_id":     zoneID,
+	body, err := json.Marshal(workerDomain{
+		Environment:            productionEnvironment,
+		Hostname:               hostname,
+		Service:                workerName,
+		ZoneID:                 zoneID,
+		OverrideExistingOrigin: takeFromOtherWorker,
 	})
 	if err != nil {
 		return "", err
