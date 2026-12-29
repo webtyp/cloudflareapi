@@ -20,6 +20,8 @@ const (
 var (
 	// ErrNoZone is returned when no zone of the account holds the hostname.
 	ErrNoZone = errors.New("cloudflareapi: no zone in the account holds the hostname")
+	// ErrHTTPSNotEnforced is returned when a zone cannot be made HTTPS-only, so no domain of it is served.
+	ErrHTTPSNotEnforced = errors.New("cloudflareapi: the zone could not be limited to HTTPS with TLS 1.2 or newer, so the domain was not attached: grant the API token \"Zone → Zone Settings → Edit\"")
 	// ErrNoWorkersDevSubdomain is returned when the account has not chosen its workers.dev subdomain yet.
 	ErrNoWorkersDevSubdomain = errors.New("cloudflareapi: the account has no workers.dev subdomain")
 )
@@ -51,10 +53,14 @@ func (c *Client) ZoneOf(accountID, hostname string) (string, error) {
 }
 
 // AttachDomain serves the Worker workerName on hostname (a Workers custom domain: Cloudflare creates its DNS record
-// and certificate) and returns the id of the zone that holds it.
+// and certificate) and returns the id of the zone that holds it. The zone is limited to HTTPS with TLS 1.2 or newer
+// first; when that cannot be done the hostname is not served and the error is ErrHTTPSNotEnforced.
 func (c *Client) AttachDomain(accountID, workerName, hostname string) (string, error) {
 	zoneID, err := c.ZoneOf(accountID, hostname)
 	if err != nil {
+		return "", err
+	}
+	if err := c.serveOnlyOverHTTPS(zoneID); err != nil {
 		return "", err
 	}
 	body, err := json.Marshal(map[string]string{

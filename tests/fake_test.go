@@ -26,6 +26,8 @@ const (
 	uploadPath      = "/accounts/acc-1/workers/assets/upload"
 	domainsPath     = "/accounts/acc-1/workers/domains"
 	zonesPath       = "/zones"
+	httpsPath       = "/zones/zone-1/settings/always_use_https"
+	minTLSPath      = "/zones/zone-1/settings/min_tls_version"
 	headerAuthorize = "Authorization"
 )
 
@@ -42,6 +44,31 @@ type fakeCloudflare struct {
 	domains       []map[string]string
 	settings      string // JSON of the settings result; "" = 404
 	tokens        []string
+	zoneHTTPS     string   // always_use_https of the zone; "" = Cloudflare's default, "off"
+	zoneMinTLS    string   // min_tls_version of the zone; "" = Cloudflare's default, "1.0"
+	zoneLocked    bool     // the token may not touch zone settings: 403
+	order         []string // zone settings written and domains attached, as they arrive
+}
+
+// zoneSetting answers one zone setting, keeping what a PATCH writes in value.
+func (f *fakeCloudflare) zoneSetting(w http.ResponseWriter, r *http.Request, value *string, byDefault string) {
+	if f.zoneLocked {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"success":false,"errors":[{"code":9109,"message":"Unauthorized"}],"result":null}`)
+		return
+	}
+	if r.Method == http.MethodPatch {
+		var body struct {
+			Value string `json:"value"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		*value = body.Value
+		f.order = append(f.order, r.URL.Path)
+	}
+	if *value == "" {
+		*value = byDefault
+	}
+	ok(w, `{"value":"`+*value+`"}`)
 }
 
 func (f *fakeCloudflare) server(t *testing.T) *httptest.Server {
@@ -99,7 +126,12 @@ func (f *fakeCloudflare) server(t *testing.T) *httptest.Server {
 			var d map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&d)
 			f.domains = append(f.domains, d)
+			f.order = append(f.order, r.URL.Path)
 			ok(w, `{}`)
+		case r.URL.Path == httpsPath:
+			f.zoneSetting(w, r, &f.zoneHTTPS, "off")
+		case r.URL.Path == minTLSPath:
+			f.zoneSetting(w, r, &f.zoneMinTLS, "1.0")
 		case r.Method == http.MethodGet && r.URL.Path == settingsPath:
 			if f.settings == "" {
 				w.WriteHeader(http.StatusNotFound)

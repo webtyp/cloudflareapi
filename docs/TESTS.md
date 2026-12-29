@@ -15,3 +15,6 @@
 | [TestCloudflareTunnelWAFAndR2API](../tests/tunnel_test.go) | EnsureTunnel creates and fetches the token, then ingress, DNS CNAME, custom WAF rules and a missing R2 bucket are created |
 | [TestFileContentType_ReadsTheTypeOfAFileWithoutExtension](../tests/assets_test.go) | `img/<id>` with JPEG bytes → `image/jpeg`; `style.css` → `text/css`; an extension wins over the bytes |
 | [TestUploadAssets_AFileWithoutExtensionIsIdentifiedByItsType](../tests/assets_test.go) | `img/<id>` hashes with its detected type (`image/jpeg`), so a photo once stored as a download goes up again as an image |
+| [TestAttachDomain_MakesTheZoneHTTPSOnlyBeforeServing](../tests/https_test.go) | Zone with Cloudflare's defaults (HTTP allowed, TLS 1.0) → always_use_https on and min_tls_version 1.2, both before the domain is attached |
+| [TestAttachDomain_KeepsASafeOrStricterZone](../tests/https_test.go) | HTTPS already on and minimum TLS 1.2 or 1.3 → no setting is written |
+| [TestAttachDomain_RefusesToServeWhenTheZoneCannotBeSecured](../tests/https_test.go) | Token without zone settings (403) → ErrHTTPSNotEnforced and no domain attached |

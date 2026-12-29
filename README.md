@@ -24,6 +24,8 @@ err := client.DeployStaticSite(cloudflareapi.StaticSite{
 - The Worker carries no code; Cloudflare keeps every earlier version, so a bad publish rolls back from its dashboard.
 - Each domain becomes a Workers custom domain: Cloudflare creates its DNS record and certificate. The hostname must be
   in a zone of the account, and must not already have a DNS record of its own.
+- The zone is limited to HTTPS with TLS 1.2 or newer before any domain of it is served (Cloudflare leaves both open).
+  The token needs "Zone → Zone Settings → Edit"; without it the answer is `ErrHTTPSNotEnforced`.
 
 ## Pieces
 
